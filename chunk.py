@@ -1,19 +1,28 @@
-"""Strategy 2: fixed-size word windows. Splits every doc into N-word chunks so
-retrieval can match a passage, not a whole document. But a hard word count can
-cut sentences and ideas in half."""
+"""Strategy 3: paragraph-aware windows with overlap. Respect paragraph
+boundaries (split on blank lines), pack them up to a word budget, and carry one
+paragraph of overlap so an idea spanning a boundary stays whole in a chunk.
+This is the sensible default for prose."""
 from __future__ import annotations
-import json, sys, pathlib
+import json, sys, pathlib, re
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
 DOCS = pathlib.Path("sample-docs.json")
 MODEL = "BAAI/bge-small-en-v1.5"
 TOP_K = 3
-CHUNK_WORDS = 60
+TARGET_WORDS = 60
 
 def chunk(text: str) -> list[str]:
-    words = text.split()
-    return [" ".join(words[i:i + CHUNK_WORDS]) for i in range(0, len(words), CHUNK_WORDS)]
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    chunks, cur, count = [], [], 0
+    for para in paras:
+        w = len(para.split())
+        if count + w > TARGET_WORDS and cur:
+            chunks.append(" ".join(cur)); cur = cur[-1:]; count = len(cur[0].split())
+        cur.append(para); count += w
+    if cur:
+        chunks.append(" ".join(cur))
+    return chunks
 
 def main():
     question = " ".join(sys.argv[1:]) or input("Ask: ")
